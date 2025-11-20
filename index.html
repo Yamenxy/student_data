@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>البحث عن بيانات الطالب</title>
+
+<style>
+  body {
+    font-family: "Cairo", sans-serif;
+    direction: rtl;
+    background: #eef2f7;
+    margin: 0;
+    padding: 30px;
+    text-align: center;
+  }
+
+  h2 {
+    color: #1a4b8c;
+    margin-bottom: 20px;
+    font-size: 28px;
+  }
+
+  .box {
+    background: white;
+    width: 90%;
+    max-width: 600px;
+    margin: auto;
+    padding: 20px;
+    border-radius: 15px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  }
+
+  input {
+    width: 90%;
+    padding: 12px;
+    margin: 10px 0;
+    border: 1px solid #aaa;
+    border-radius: 10px;
+    font-size: 16px;
+    transition: 0.3s;
+  }
+
+  input:focus {
+    border-color: #1a4b8c;
+    box-shadow: 0 0 5px #1a4b8c;
+    outline: none;
+  }
+
+  button {
+    background: #1a4b8c;
+    color: white;
+    border: none;
+    padding: 12px 30px;
+    font-size: 18px;
+    border-radius: 10px;
+    cursor: pointer;
+    margin-top: 10px;
+    transition: 0.3s;
+  }
+
+  button:hover {
+    background: #163d72;
+  }
+
+  .loader {
+    border: 6px solid #ddd;
+    border-top: 6px solid #1a4b8c;
+    border-radius: 50%;
+    width: 45px;
+    height: 45px;
+    animation: spin 1s linear infinite;
+    margin: 20px auto;
+    display: none;
+  }
+
+  @keyframes spin {
+    100% { transform: rotate(360deg); }
+  }
+
+  #msg {
+    margin-top: 15px;
+    font-size: 18px;
+    color: #d9534f;
+  }
+
+  /* Improved Student Card */
+  .cards-container {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 20px;
+    margin-top: 25px;
+  }
+
+  .student-card {
+    background: white;
+    width: 320px;
+    border-radius: 15px;
+    box-shadow: 0 6px 15px rgba(0,0,0,0.1);
+    overflow: hidden;
+    transition: 0.3s;
+  }
+
+  .student-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+  }
+
+  .card-header {
+    background: #1a4b8c;
+    color: white;
+    padding: 15px;
+    font-size: 18px;
+    font-weight: bold;
+    text-align: center;
+  }
+
+  .card-section {
+    padding: 15px;
+    text-align: left;
+    max-height: 250px;
+    overflow-y: auto;
+  }
+
+  .card-section h4 {
+    margin: 10px 0 5px;
+    color: #1a4b8c;
+    font-size: 16px;
+  }
+
+  .card-section p {
+    margin: 3px 0;
+    font-size: 14px;
+    word-break: break-word;
+  }
+
+</style>
+</head>
+<body>
+
+<h2>نظام البحث عن بيانات الطلاب</h2>
+
+<div class="box">
+
+  <input id="name" placeholder="بحث بالاسم (جزء من الاسم)">
+  <input id="sid" placeholder="بحث برقم الطالب">
+  <input id="parent" placeholder="بحث برقم ولي الأمر">
+
+  <button onclick="search()">بحث</button>
+
+  <div class="loader" id="loader"></div>
+  <div id="msg"></div>
+  <div id="result" class="cards-container"></div>
+
+</div>
+
+<script>
+async function search() {
+    let name = document.getElementById("name").value.trim();
+    let sid = document.getElementById("sid").value.trim();
+    let parent = document.getElementById("parent").value.trim();
+
+    if (!name && !sid && !parent) {
+        showMessage("من فضلك أدخل معيار بحث واحد على الأقل", true);
+        return;
+    }
+
+    showMessage("");
+    document.getElementById("loader").style.display = "block";
+    document.getElementById("result").innerHTML = "";
+
+    const params = new URLSearchParams();
+    if (name) params.append("name", name);
+    if (sid) params.append("sid", sid);
+    if (parent) params.append("parent", parent);
+
+    const api = "https://script.google.com/macros/s/AKfycbx47d5XwOaDoRHiJA17rQsviuKu-EgqQoDE7iClywtkCB82SX8EfSEjU0RgiZ2nvM8/exec?" + params.toString();
+
+    try {
+        const res = await fetch(api);
+        const data = await res.json();
+
+        document.getElementById("loader").style.display = "none";
+
+        if (!data || !data.rows || data.rows.length === 0) {
+            showMessage("لا توجد نتائج مطابقة", true);
+            return;
+        }
+
+        showResults(data);
+
+    } catch (e) {
+        showMessage("حدث خطأ أثناء الاتصال. تأكد أن API يعمل.", true);
+        document.getElementById("loader").style.display = "none";
+    }
+}
+
+function showMessage(msg, error=false) {
+    const el = document.getElementById("msg");
+    el.style.color = error ? "#d9534f" : "#1a4b8c";
+    el.innerHTML = msg;
+}
+
+function showResults(data) {
+    const headers = data.headers;
+    const rows = data.rows;
+    const container = document.getElementById("result");
+    container.innerHTML = "";
+
+    rows.forEach(row => {
+        const student = {};
+        headers.forEach((h,i) => student[h] = row[i]);
+
+        let personalHtml = "";
+        let marksHtml = "";
+
+        // Separate personal info vs marks/attendance
+        headers.forEach(h => {
+            const val = student[h] || "";
+            if (["الاسم", "رقم الطالب", "رقم ولي الامر", "اسم السنتر", "email"].includes(h)) {
+                personalHtml += `<p><strong>${h}:</strong> ${val}</p>`;
+            } else {
+                marksHtml += `<p><strong>${h}:</strong> ${val}</p>`;
+            }
+        });
+
+        const cardHtml = `
+        <div class="student-card">
+          <div class="card-header">${student["الاسم"] || "طالب"}</div>
+          <div class="card-section">
+            <h4>معلومات شخصية</h4>
+            ${personalHtml}
+            <h4>الدرجات والحضور</h4>
+            ${marksHtml}
+          </div>
+        </div>
+        `;
+
+        container.innerHTML += cardHtml;
+    });
+}
+</script>
+
+</body>
+</html>
